@@ -1,0 +1,57 @@
+[package]
+name = "hibuagate"
+version = "0.1.3"
+description = "HibuaGate — Lightweight Windows VPN Desktop Client"
+authors = ["HibuaGate Internal"]
+edition = "2021"
+
+[lib]
+name = "hibuagate_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "webview-data-url"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-notification = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", features = ["serde"] }
+regex = "1"
+base64 = "0.22"
+dirs = "6"
+zeroize = { version = "1", features = ["derive"] }
+totp-rs = { version = "5", features = ["zeroize"] }
+data-encoding = "2"
+url = "2"
+tokio = { version = "1", features = ["process", "net", "sync", "time", "io-util", "rt-multi-thread"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "cookies", "gzip", "json"] }
+scraper = "0.22"
+quick-xml = "0.37"
+ipnet = { version = "2", features = ["serde"] }
+md5 = "0.7"
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.56"
+webview2-com = "0.39"
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_Security_Cryptography",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_Networking_WinSock",
+  "Win32_System_LibraryLoader",
+  "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

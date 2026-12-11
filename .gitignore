@@ -1,0 +1,48 @@
+# Dependencies & Frontend Build
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+
+# Rust & Tauri Build Artifacts
+src-tauri/target/
+src-tauri/gen/
+src-tauri/resources/openconnect/
+dist-msi/
+*.rs.bk
+*.pdb
+
+# Secrets, Credentials & Local Runtime State (Zero-Leak)
+.env
+.env.*
+*.secret.*
+*.key
+*.pem
+*.p12
+*.pfx
+tauri-updater.key
+*.session.json
+
+# Logs & Diagnostics
+*.log
+logs/
+debug_*.html
+crash_*.txt
+
+# OS & IDE Metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
+*.swp
+*.suo
+*.user
+
+# Internal project docs (kept local only)
+HANDOVER.md
+docs/
+

@@ -1,0 +1,11 @@
+HibuaGate
+Hak cipta (c) 2026 Ilham Rizanto. Seluruh hak dilindungi.
+
+Perangkat lunak ini disediakan dalam bentuk biner untuk penggunaan pribadi dan internal.
+Dilarang mendistribusikan ulang, memodifikasi, atau melakukan rekayasa balik terhadap
+bagian milik HibuaGate tanpa izin tertulis dari pemegang hak cipta.
+
+Komponen pihak ketiga yang disertakan tunduk pada lisensinya masing-masing,
+sebagaimana tercantum dalam THIRD_PARTY_NOTICES.md.
+
+PERANGKAT LUNAK INI DISEDIAKAN "APA ADANYA", TANPA JAMINAN DALAM BENTUK APA PUN.

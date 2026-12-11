@@ -1,0 +1,266 @@
+<?if $(sys.BUILDARCH)="x86"?>
+    <?define Win64 = "no" ?>
+    <?define PlatformProgramFilesFolder = "ProgramFilesFolder" ?>
+<?elseif $(sys.BUILDARCH)="x64"?>
+    <?define Win64 = "yes" ?>
+    <?define PlatformProgramFilesFolder = "ProgramFiles64Folder" ?>
+<?elseif $(sys.BUILDARCH)="arm64"?>
+    <?define Win64 = "yes" ?>
+    <?define PlatformProgramFilesFolder = "ProgramFiles64Folder" ?>
+<?else?>
+    <?error Unsupported value of sys.BUILDARCH=$(sys.BUILDARCH)?>
+<?endif?>
+
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+    <Product
+            Id="*"
+            Name="HibuaGate"
+            UpgradeCode="6cfcaea3-b9e7-517d-887c-9b4789761cca"
+            Language="!(loc.TauriLanguage)"
+            Manufacturer="hibuagate"
+            Version="{{{version}}}">
+
+        <Package Id="*"
+                 Keywords="Installer"
+                 InstallerVersion="450"
+                 Languages="0"
+                 Compressed="yes"
+                 InstallScope="perMachine"
+                 SummaryCodepage="!(loc.TauriCodepage)"/>
+
+        <!-- https://docs.microsoft.com/en-us/windows/win32/msi/reinstallmode -->
+        <!-- reinstall all files; rewrite all registry entries; reinstall all shortcuts -->
+        <Property Id="REINSTALLMODE" Value="amus" />
+
+        <!-- Auto launch app after installation, useful for passive mode which usually used in updates -->
+        <Property Id="AUTOLAUNCHAPP" Secure="yes" />
+        <!-- Property to forward cli args to the launched app to not lose those of the pre-update instance -->
+        <Property Id="LAUNCHAPPARGS" Secure="yes" />
+
+            <MajorUpgrade Schedule="afterInstallInitialize" AllowDowngrades="yes" />
+
+        <InstallExecuteSequence>
+            <RemoveShortcuts>Installed AND NOT UPGRADINGPRODUCTCODE</RemoveShortcuts>
+        </InstallExecuteSequence>
+
+        <Media Id="1" Cabinet="app.cab" EmbedCab="yes" />
+
+
+        <Icon Id="ProductIcon" SourceFile="C:\Projects\hibuagate\src-tauri\target\release\resources\icon.ico"/>
+        <Property Id="ARPPRODUCTICON" Value="ProductIcon" />
+        <Property Id="ARPNOREPAIR" Value="yes" Secure="yes" />      <!-- Remove repair -->
+        <SetProperty Id="ARPNOMODIFY" Value="1" After="InstallValidate" Sequence="execute"/>
+
+
+        <!-- NOTE: The order of RegistrySearch elements below matters. In WIX, when multiple
+             RegistrySearch elements are listed under a single Property, the LAST successful
+             match wins. We list the NSIS default-key search first and the MSI InstallDir
+             search second so that the MSI-specific path takes priority when both keys exist. -->
+        <Property Id="INSTALLDIR">
+          <!-- First attempt: Search for the default key value (this is how the nsis installer stores the path) -->
+          <RegistrySearch Id="PrevInstallDirNoName" Root="HKCU" Key="Software\hibuagate\HibuaGate" Type="raw" />
+
+          <!-- Second attempt: Search for "InstallDir" which takes priority if found (this is how the msi installer stores the path) -->
+          <RegistrySearch Id="PrevInstallDirWithName" Root="HKCU" Key="Software\hibuagate\HibuaGate" Name="InstallDir" Type="raw" />
+        </Property>
+
+        <!-- Shortcut checkboxes (default checked) -->
+        <Property Id="CREATE_STARTMENU_SHORTCUT" Value="1" Secure="yes" />
+        <Property Id="CREATE_DESKTOP_SHORTCUT" Value="1" Secure="yes" />
+
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOXTEXT" Value="!(loc.LaunchApp)" />
+        <Property Id="WIXUI_EXITDIALOGOPTIONALCHECKBOX" Value="1"/>
+        <!-- Launch application via ShellExecute (explorer.exe) so UAC requireAdministrator elevates properly -->
+        <CustomAction Id="LaunchApplication" Directory="INSTALLDIR" Impersonate="yes" ExeCommand='[WindowsFolder]explorer.exe "[#Path]"' Return="asyncNoWait" />
+
+        <UI>
+            <!-- launch app checkbox -->
+            <Publish Dialog="ExitDialog" Control="Finish" Event="DoAction" Value="LaunchApplication">WIXUI_EXITDIALOGOPTIONALCHECKBOX = 1 and NOT Installed</Publish>
+
+            <Property Id="WIXUI_INSTALLDIR" Value="INSTALLDIR" />
+
+            <!-- Custom dialog with real checkboxes for Start Menu & Desktop shortcuts -->
+            <Dialog Id="ShortcutOptionsDlg" Width="370" Height="270" Title="!(loc.InstallDirDlg_Title)">
+                <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="!(loc.InstallDirDlgBannerBitmap)" />
+                <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+                <Control Id="Title" Type="Text" X="15" Y="6" Width="200" Height="15" Transparent="yes" NoPrefix="yes" Text="{\WixUI_Font_Title}Shortcut Options" />
+                <Control Id="Description" Type="Text" X="25" Y="23" Width="280" Height="15" Transparent="yes" NoPrefix="yes" Text="Choose where HibuaGate shortcuts should be created." />
+                <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+
+                <Control Id="AddStartMenuCheckBox" Type="CheckBox" X="28" Y="72" Width="290" Height="18" Property="CREATE_STARTMENU_SHORTCUT" CheckBoxValue="1" Text="Add HibuaGate to Start Menu" />
+                <Control Id="AddDesktopCheckBox" Type="CheckBox" X="28" Y="98" Width="290" Height="18" Property="CREATE_DESKTOP_SHORTCUT" CheckBoxValue="1" Text="Add HibuaGate to Desktop" />
+
+                <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+                    <Publish Event="NewDialog" Value="InstallDirDlg">1</Publish>
+                </Control>
+                <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+                    <Publish Event="NewDialog" Value="VerifyReadyDlg">1</Publish>
+                </Control>
+                <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+                    <Publish Event="SpawnDialog" Value="CancelDlg">1</Publish>
+                </Control>
+            </Dialog>
+
+            <!-- Skip license dialog and wire ShortcutOptionsDlg after InstallDirDlg -->
+            <Publish Dialog="WelcomeDlg"
+                     Control="Next"
+                     Event="NewDialog"
+                     Value="InstallDirDlg"
+                     Order="4">NOT Installed</Publish>
+            <Publish Dialog="InstallDirDlg"
+                     Control="Back"
+                     Event="NewDialog"
+                     Value="WelcomeDlg"
+                     Order="4">1</Publish>
+            <Publish Dialog="InstallDirDlg"
+                     Control="Next"
+                     Event="NewDialog"
+                     Value="ShortcutOptionsDlg"
+                     Order="4">1</Publish>
+            <Publish Dialog="VerifyReadyDlg"
+                     Control="Back"
+                     Event="NewDialog"
+                     Value="ShortcutOptionsDlg"
+                     Order="4">NOT Installed</Publish>
+        </UI>
+
+        <UIRef Id="WixUI_InstallDir" />
+
+        <Directory Id="TARGETDIR" Name="SourceDir">
+            <Directory Id="DesktopFolder" Name="Desktop">
+                <Component Id="ApplicationShortcutDesktop" Guid="*">
+                    <Condition>CREATE_DESKTOP_SHORTCUT = "1"</Condition>
+                    <Shortcut Id="ApplicationDesktopShortcut" Name="HibuaGate" Description="Runs HibuaGate" Target="[!Path]" Icon="ProductIcon" WorkingDirectory="INSTALLDIR" />
+                    <RemoveFolder Id="DesktopFolder" On="uninstall" />
+                    <RegistryValue Root="HKCU" Key="Software\hibuagate\HibuaGate" Name="Desktop Shortcut" Type="integer" Value="1" KeyPath="yes" />
+                </Component>
+            </Directory>
+            <Directory Id="$(var.PlatformProgramFilesFolder)" Name="PFiles">
+                <Directory Id="INSTALLDIR" Name="HibuaGate"/>
+            </Directory>
+            <Directory Id="ProgramMenuFolder">
+                <Directory Id="ApplicationProgramsFolder" Name="HibuaGate"/>
+            </Directory>
+        </Directory>
+
+        <DirectoryRef Id="INSTALLDIR">
+            <Component Id="RegistryEntries" Guid="*">
+                <RegistryKey Root="HKCU" Key="Software\hibuagate\HibuaGate">
+                    <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLDIR]" KeyPath="yes" />
+                </RegistryKey>
+                <!-- Change the Root to HKCU for perUser installations -->
+</Component>
+            <Component Id="Path" Guid="ec89c7b7-7d97-5e1b-82ff-cd49a6700970" Win64="$(var.Win64)">
+                <File Id="Path" Source="C:\Projects\hibuagate\src-tauri\target\release\hibuagate.exe" KeyPath="yes" Checksum="yes"/>
+</Component>
+            <Directory Id="Id0d17e86accd4c7d9523529e40565f57" Name="resources"><Directory Id="I62f8ad5ad72a49ea904df09cf390384d" Name="openconnect"><Component Id="I35ce4ec889ff42279d4ecd905dee8974" Guid="b771dfa7-a832-4371-adb8-20332900d479" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I35ce4ec889ff42279d4ecd905dee8974" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\LICENSE.txt" Name="LICENSE.txt" /></Component><Component Id="If4bfcd82dbea407692ad9187e8c7283f" Guid="d67bb6f6-79ab-454f-9fc5-a303df633dc5" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_If4bfcd82dbea407692ad9187e8c7283f" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libffi-8.dll" Name="libffi-8.dll" /></Component><Component Id="Ie0913e4929b347cc9e5bdae63994e9e4" Guid="ee5e0056-b6bf-4e84-9723-60f954430bbe" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_Ie0913e4929b347cc9e5bdae63994e9e4" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libgcc_s_seh-1.dll" Name="libgcc_s_seh-1.dll" /></Component><Component Id="Ib375cf06edd3478e8dd5e3a876c67e9a" Guid="d769d646-cab4-4502-842a-e2eadc396001" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_Ib375cf06edd3478e8dd5e3a876c67e9a" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libgmp-10.dll" Name="libgmp-10.dll" /></Component><Component Id="I68e75db2d4e449e781306308c401bc40" Guid="3fb22494-3152-4403-9d63-4c389cb7a11d" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I68e75db2d4e449e781306308c401bc40" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libgnutls-30.dll" Name="libgnutls-30.dll" /></Component><Component Id="Iba3357cb37fc4db9a15b62c4e89820f2" Guid="bab5f007-f1db-4b2b-9b9f-399c51895432" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_Iba3357cb37fc4db9a15b62c4e89820f2" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libhogweed-6.dll" Name="libhogweed-6.dll" /></Component><Component Id="I0b3ad453a3b148d6ac28765e70d21dfc" Guid="41cd09e3-44c7-4e89-8654-73b9807f37ab" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I0b3ad453a3b148d6ac28765e70d21dfc" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libiconv-2.dll" Name="libiconv-2.dll" /></Component><Component Id="I52a7a300c4ab4dcaad20c837de3f0217" Guid="73c1b310-2164-4fba-88b4-a2238ee42ec8" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I52a7a300c4ab4dcaad20c837de3f0217" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libidn2-0.dll" Name="libidn2-0.dll" /></Component><Component Id="If3c674c7b9c0425cb56dddbc775ac4c8" Guid="6149a183-8417-4573-a99b-49160c050076" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_If3c674c7b9c0425cb56dddbc775ac4c8" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libintl-8.dll" Name="libintl-8.dll" /></Component><Component Id="I9be0c20d73db4d2085ce84b25c7af073" Guid="afeea9b3-08a3-48b6-9641-23aa41215752" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I9be0c20d73db4d2085ce84b25c7af073" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\liblz4.dll" Name="liblz4.dll" /></Component><Component Id="I54080f509b3043d7baa9994ea9e119fc" Guid="1fdec428-d3a6-49d7-94c0-3b4435a7a6ee" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I54080f509b3043d7baa9994ea9e119fc" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\liblzma-5.dll" Name="liblzma-5.dll" /></Component><Component Id="Ie99af0df083d4bb9bf91b31c6e7915e8" Guid="00147a43-d5c2-43e7-ad9f-5e6f0fa9aa9c" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_Ie99af0df083d4bb9bf91b31c6e7915e8" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libnettle-8.dll" Name="libnettle-8.dll" /></Component><Component Id="I04c596625244485f9d76e1f00e6a92eb" Guid="b1e4ba0d-a457-445d-b152-3429725783ed" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I04c596625244485f9d76e1f00e6a92eb" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libopenconnect-5.dll" Name="libopenconnect-5.dll" /></Component><Component Id="I8f01d3e25fda40daa9d94af0006a0443" Guid="526e5a48-36fc-47f7-9334-1be01ce639db" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I8f01d3e25fda40daa9d94af0006a0443" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libp11-kit-0.dll" Name="libp11-kit-0.dll" /></Component><Component Id="Ie557531b646c4fa38429d35901f8406d" Guid="a6e92c5e-38ca-417a-9557-89283ccd11da" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_Ie557531b646c4fa38429d35901f8406d" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libstdc++-6.dll" Name="libstdc++-6.dll" /></Component><Component Id="Id78a326c45db482d9ee9e05bf2171407" Guid="c93490a6-de7d-48c6-979c-bf96ba6857aa" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_Id78a326c45db482d9ee9e05bf2171407" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libstoken-1.dll" Name="libstoken-1.dll" /></Component><Component Id="I1579ba57ea234f09935dc17ddd7b75bd" Guid="94d9db0c-579a-4753-ad4b-56d311ea51bb" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I1579ba57ea234f09935dc17ddd7b75bd" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libtasn1-6.dll" Name="libtasn1-6.dll" /></Component><Component Id="Iab2c446e74684a14b88215311653f4b7" Guid="d678d3fa-369e-47c7-acc7-4a2d2e6766b2" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_Iab2c446e74684a14b88215311653f4b7" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libunistring-5.dll" Name="libunistring-5.dll" /></Component><Component Id="I8de1dfb6f9324266a5a836f9181fff64" Guid="8e84f151-caee-42f0-b8fe-721486b11b64" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I8de1dfb6f9324266a5a836f9181fff64" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libwinpthread-1.dll" Name="libwinpthread-1.dll" /></Component><Component Id="I8695dd75449b4d7eabbfc0331dda5ce3" Guid="d2cef551-1790-4e3c-a176-f5f6e6cd77c9" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I8695dd75449b4d7eabbfc0331dda5ce3" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\libxml2-2.dll" Name="libxml2-2.dll" /></Component><Component Id="I1645dbc96cef4e3ebde4bc0b843da664" Guid="748e730b-c351-4a98-aafc-441705dd55d6" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I1645dbc96cef4e3ebde4bc0b843da664" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\openconnect.exe" Name="openconnect.exe" /></Component><Component Id="I03dde356f26c427bb28a139fb1629a8a" Guid="b0dd3348-30af-470e-bc96-bb4631157541" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I03dde356f26c427bb28a139fb1629a8a" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\vpnc-script-win.js" Name="vpnc-script-win.js" /></Component><Component Id="I0586f26aab9342f08d771dc9a3b4bf92" Guid="b3aad5ee-d82c-482d-871c-fd23ba44def1" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_I0586f26aab9342f08d771dc9a3b4bf92" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\wintun.dll" Name="wintun.dll" /></Component><Component Id="Id59931312a3c49e183c96a6735c4ab9b" Guid="43d55e02-d785-4037-9d32-d70692550992" Win64="$(var.Win64)" KeyPath="yes"><File Id="PathFile_Id59931312a3c49e183c96a6735c4ab9b" Source="C:\Projects\hibuagate\src-tauri\resources\openconnect\zlib1.dll" Name="zlib1.dll" /></Component></Directory></Directory>
+            <Component Id="CMP_UninstallShortcut" Guid="*">
+
+                <Shortcut Id="UninstallShortcut"
+						  Name="Uninstall HibuaGate"
+						  Description="Uninstalls HibuaGate"
+						  Target="[System64Folder]msiexec.exe"
+						  Arguments="/x [ProductCode]" />
+
+				<RemoveFolder Id="INSTALLDIR"
+							  On="uninstall" />
+
+				<RegistryValue Root="HKCU"
+							   Key="Software\hibuagate\HibuaGate"
+							   Name="Uninstaller Shortcut"
+							   Type="integer"
+							   Value="1"
+							   KeyPath="yes" />
+            </Component>
+        </DirectoryRef>
+
+        <DirectoryRef Id="ApplicationProgramsFolder">
+            <Component Id="ApplicationShortcut" Guid="*">
+                <Condition>CREATE_STARTMENU_SHORTCUT = "1"</Condition>
+                <Shortcut Id="ApplicationStartMenuShortcut"
+                    Name="HibuaGate"
+                    Description="Runs HibuaGate"
+                    Target="[!Path]"
+                    Icon="ProductIcon"
+                    WorkingDirectory="INSTALLDIR">
+                    <ShortcutProperty Key="System.AppUserModel.ID" Value="id.hibuagate.app"/>
+                </Shortcut>
+                <RemoveFolder Id="ApplicationProgramsFolder" On="uninstall"/>
+                <RegistryValue Root="HKCU" Key="Software\hibuagate\HibuaGate" Name="Start Menu Shortcut" Type="integer" Value="1" KeyPath="yes"/>
+           </Component>
+        </DirectoryRef>
+
+<Feature
+                Id="MainProgram"
+                Title="Application"
+                Description="!(loc.InstallAppFeature)"
+                Level="1"
+                ConfigurableDirectory="INSTALLDIR"
+                AllowAdvertise="no"
+                Display="expand"
+                Absent="disallow">
+
+            <ComponentRef Id="RegistryEntries"/>
+
+<ComponentRef Id="I35ce4ec889ff42279d4ecd905dee8974"/>
+<ComponentRef Id="If4bfcd82dbea407692ad9187e8c7283f"/>
+<ComponentRef Id="Ie0913e4929b347cc9e5bdae63994e9e4"/>
+<ComponentRef Id="Ib375cf06edd3478e8dd5e3a876c67e9a"/>
+<ComponentRef Id="I68e75db2d4e449e781306308c401bc40"/>
+<ComponentRef Id="Iba3357cb37fc4db9a15b62c4e89820f2"/>
+<ComponentRef Id="I0b3ad453a3b148d6ac28765e70d21dfc"/>
+<ComponentRef Id="I52a7a300c4ab4dcaad20c837de3f0217"/>
+<ComponentRef Id="If3c674c7b9c0425cb56dddbc775ac4c8"/>
+<ComponentRef Id="I9be0c20d73db4d2085ce84b25c7af073"/>
+<ComponentRef Id="I54080f509b3043d7baa9994ea9e119fc"/>
+<ComponentRef Id="Ie99af0df083d4bb9bf91b31c6e7915e8"/>
+<ComponentRef Id="I04c596625244485f9d76e1f00e6a92eb"/>
+<ComponentRef Id="I8f01d3e25fda40daa9d94af0006a0443"/>
+<ComponentRef Id="Ie557531b646c4fa38429d35901f8406d"/>
+<ComponentRef Id="Id78a326c45db482d9ee9e05bf2171407"/>
+<ComponentRef Id="I1579ba57ea234f09935dc17ddd7b75bd"/>
+<ComponentRef Id="Iab2c446e74684a14b88215311653f4b7"/>
+<ComponentRef Id="I8de1dfb6f9324266a5a836f9181fff64"/>
+<ComponentRef Id="I8695dd75449b4d7eabbfc0331dda5ce3"/>
+<ComponentRef Id="I1645dbc96cef4e3ebde4bc0b843da664"/>
+<ComponentRef Id="I03dde356f26c427bb28a139fb1629a8a"/>
+<ComponentRef Id="I0586f26aab9342f08d771dc9a3b4bf92"/>
+<ComponentRef Id="Id59931312a3c49e183c96a6735c4ab9b"/>
+
+            <ComponentRef Id="Path"/>
+            <ComponentRef Id="CMP_UninstallShortcut" />
+            <ComponentRef Id="ApplicationShortcut" />
+            <ComponentRef Id="ApplicationShortcutDesktop" />
+        </Feature>
+
+        <Feature Id="External" AllowAdvertise="no" Absent="disallow">
+</Feature>
+
+        <!-- WebView2 -->
+        <Property Id="INSTALLED_WEBVIEW2_VERSION">
+            <RegistrySearch Id="Webview2VersionSystemx64" Root="HKLM" Key="SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" />
+            <RegistrySearch Id="Webview2VersionSystemx86" Root="HKLM" Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw" />
+            <RegistrySearch Id="Webview2VersionUser" Root="HKCU" Key="SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}" Name="pv" Type="raw"/>
+        </Property>
+
+        <!-- Download webview bootstrapper mode -->
+        <CustomAction Id='DownloadAndInvokeBootstrapper' Directory="INSTALLDIR" Execute="deferred" ExeCommand='powershell.exe -NoProfile -windowstyle hidden try [\{] [\[]Net.ServicePointManager[\]]::SecurityProtocol = [\[]Net.SecurityProtocolType[\]]::Tls12 [\}] catch [\{][\}]; Invoke-WebRequest -Uri "https://go.microsoft.com/fwlink/p/?LinkId=2124703" -OutFile "$env:TEMP\MicrosoftEdgeWebview2Setup.exe" ; Start-Process -FilePath "$env:TEMP\MicrosoftEdgeWebview2Setup.exe" -ArgumentList (&apos;/silent&apos;, &apos;/install&apos;) -Wait' Return='check'/>
+        <InstallExecuteSequence>
+            <Custom Action='DownloadAndInvokeBootstrapper' Before='InstallFinalize'>
+                <![CDATA[NOT(REMOVE OR INSTALLED_WEBVIEW2_VERSION)]]>
+            </Custom>
+        </InstallExecuteSequence>
+
+
+
+
+
+
+        <InstallExecuteSequence>
+          <Custom Action="LaunchApplication" After="InstallFinalize">AUTOLAUNCHAPP AND NOT Installed</Custom>
+        </InstallExecuteSequence>
+
+        <SetProperty Id="ARPINSTALLLOCATION" Value="[INSTALLDIR]" After="CostFinalize"/>
+    </Product>
+</Wix>
+
